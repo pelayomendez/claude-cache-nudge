@@ -21,13 +21,13 @@ import {
   parseHours,
   priceOf,
   thresholdTokens,
-} from './model.ts'
-import { panelActions, panelRows } from './panel.ts'
-import type { ActionId } from './panel.ts'
-import { splitContext } from './split.ts'
-import type { ContextSplit } from './split.ts'
-import { HANDOFF_PROMPT, bandView, shouldCompactAtEnd, folderOf, herdrNotifyArgv, idleCompactionOn, isConversationReplaced, isIdleCompactAhead, settingsFrom, shouldNudge, shouldResetAfterLoad } from './nudge.ts'
-import type { Settings } from './nudge.ts'
+} from './model.js'
+import { panelActions, panelRows } from './panel.js'
+import type { ActionId } from './panel.js'
+import { splitContext } from './split.js'
+import type { ContextSplit } from './split.js'
+import { HANDOFF_PROMPT, bandView, shouldCompactAtEnd, folderOf, herdrNotifyArgv, idleCompactionOn, isConversationReplaced, isIdleCompactAhead, settingsFrom, shouldNudge, shouldResetAfterLoad } from './nudge.js'
+import type { Settings } from './nudge.js'
 
 const PANE = 'cache-nudge'
 const TICK_MS = 30_000

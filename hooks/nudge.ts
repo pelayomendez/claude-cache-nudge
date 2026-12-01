@@ -1,7 +1,7 @@
 // When to nudge, and the settings that tune it. Pure: no engine calls in here.
 
-import { MIN, TTL_MS, thresholdTokens } from './model.ts'
-import type { Price } from './model.ts'
+import { MIN, TTL_MS, thresholdTokens } from './model.js'
+import type { Price } from './model.js'
 
 export type Settings = {
   /** Idle time after the last request before the nudge. */

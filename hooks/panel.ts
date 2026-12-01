@@ -1,8 +1,8 @@
 // The panel's content as rows of styled pieces. Pure: the register draws them as Text in a Box.
 
-import { apiRatios, fmtDur, fmtHours, fmtK, fmtUsd, ratiosFor, TTL_MS, toUsd } from './model.ts'
-import type { Basis, Pick, Plan, Price } from './model.ts'
-import type { ContextSplit } from './split.ts'
+import { apiRatios, fmtDur, fmtHours, fmtK, fmtUsd, ratiosFor, TTL_MS, toUsd } from './model.js'
+import type { Basis, Pick, Plan, Price } from './model.js'
+import type { ContextSplit } from './split.js'
 
 export type Piece = { text: string; color?: string; bold?: boolean; dim?: boolean }
 export type Row = Piece[]

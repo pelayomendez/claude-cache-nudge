@@ -10,7 +10,7 @@ import {
   pingsIn,
   priceOf,
   thresholdTokens,
-} from './model.ts'
+} from './model.js'
 
 test('prices match the official table by model id', () => {
   expect(priceOf('claude-sonnet-5-5').id).toBe('sonnet-5-5')

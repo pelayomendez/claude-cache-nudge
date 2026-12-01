@@ -1,8 +1,9 @@
 import type { On } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
+import type { TestBody } from 'claude-code/testing'
 
-import { MIN, priceOf } from './model.ts'
-import { HANDOFF_PROMPT, bandView, shouldCompactAtEnd, folderOf, herdrNotifyArgv, idleCompactionOn, isConversationReplaced, isIdleCompactAhead, settingsFrom, shouldNudge, shouldResetAfterLoad } from './nudge.ts'
+import { MIN, priceOf } from './model.js'
+import { HANDOFF_PROMPT, bandView, shouldCompactAtEnd, folderOf, herdrNotifyArgv, idleCompactionOn, isConversationReplaced, isIdleCompactAhead, settingsFrom, shouldNudge, shouldResetAfterLoad } from './nudge.js'
 
 const OPUS = priceOf('claude-opus-5-5')
 const HOUR_CACHE = settingsFrom({})
@@ -76,7 +77,7 @@ function engine(on: On, ctx: number) {
   return { clock, notices, runs, prompts, toasts, forks: () => forks, setSize: (tokens: number) => void (size = tokens) }
 }
 
-async function request($: Parameters<Parameters<typeof test>[1]>[0]) {
+async function request($: Parameters<TestBody>[0]) {
   await $.turn.start({ text: 'hi', turnId: 't' } as never)
 }
 
