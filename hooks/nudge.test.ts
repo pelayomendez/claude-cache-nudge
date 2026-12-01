@@ -2,7 +2,7 @@ import type { On } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 
 import { MIN, priceOf } from './model.ts'
-import { HANDOFF_PROMPT, bandView, shouldCompactAtEnd, folderOf, herdrNotifyArgv, idleCompactionOn, isConversationReplaced, isIdleCompactAhead, settingsFrom, shouldNudge } from './nudge.ts'
+import { HANDOFF_PROMPT, bandView, shouldCompactAtEnd, folderOf, herdrNotifyArgv, idleCompactionOn, isConversationReplaced, isIdleCompactAhead, settingsFrom, shouldNudge, shouldResetAfterLoad } from './nudge.ts'
 
 const OPUS = priceOf('claude-opus-5-5')
 const HOUR_CACHE = settingsFrom({})
@@ -247,4 +247,9 @@ test('a request sent after a swap is not wiped by the size still reading gone', 
   seen.setSize(60_000)
   await seen.clock.advance(50 * MIN)
   expect(seen.notices).toHaveLength(1)
+})
+
+test('a load resets the clock unless classic.SessionStart ran meanwhile and set it from the last response', () => {
+  expect(shouldResetAfterLoad(2, 2)).toBe(true)
+  expect(shouldResetAfterLoad(2, 3)).toBe(false)
 })

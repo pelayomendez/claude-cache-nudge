@@ -26,7 +26,7 @@ import { panelActions, panelRows } from './panel.ts'
 import type { ActionId } from './panel.ts'
 import { splitContext } from './split.ts'
 import type { ContextSplit } from './split.ts'
-import { HANDOFF_PROMPT, bandView, shouldCompactAtEnd, folderOf, herdrNotifyArgv, idleCompactionOn, isConversationReplaced, isIdleCompactAhead, settingsFrom, shouldNudge } from './nudge.ts'
+import { HANDOFF_PROMPT, bandView, shouldCompactAtEnd, folderOf, herdrNotifyArgv, idleCompactionOn, isConversationReplaced, isIdleCompactAhead, settingsFrom, shouldNudge, shouldResetAfterLoad } from './nudge.ts'
 import type { Settings } from './nudge.ts'
 
 const PANE = 'cache-nudge'
@@ -57,6 +57,8 @@ let isPinging = false
 let compactionOn = true
 // A request went out since the last size reading: a size that then reads as gone is not a swap.
 let hasRequestedSince = false
+// Runs of the classic.SessionStart hook: session.load must not undo what one of them just set.
+let classicStartRuns = 0
 
 async function refreshSnap($: EngineInterface): Promise<void> {
   const usage = await $.session.usage()
@@ -392,6 +394,7 @@ export const register: Register = on => {
   // /clear starts another conversation, cold. A resume or a fork may find the old one's cache still
   // warm: its last response says how long ago it was cached.
   on('classic.SessionStart', { source: ['clear', 'resume', 'fork'] }, async ($, e, next) => {
+    classicStartRuns++
     await resetClock($)
     hasRequestedSince = false
     // Before the clock is set: reading the size is what can reset it.
@@ -432,8 +435,9 @@ export const register: Register = on => {
   // starts unknown (no countdown, no nudge) until its next request: nothing here says how warm a
   // loaded conversation still is, unlike classic.SessionStart, which runs next where it is not skipped.
   on('session.load', async ($, e, next) => {
+    const runsBefore = classicStartRuns
     const result = await next(e)
-    if (result.skip === undefined) {
+    if (result.skip === undefined && shouldResetAfterLoad(runsBefore, classicStartRuns)) {
       await resetClock($)
       hasRequestedSince = false
       await refreshSnap($)

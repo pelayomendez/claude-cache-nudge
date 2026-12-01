@@ -181,3 +181,11 @@ export function idleCompactionOn(rows: { idleCompaction?: unknown; autoCompactEn
 export function isConversationReplaced(heldCtx: number, nextCtx: number, hasRequestedSince: boolean): boolean {
   return heldCtx > 0 && nextCtx === 0 && !hasRequestedSince
 }
+
+/**
+ * Whether a loaded conversation's clock is still ours to reset: classic.SessionStart, which knows
+ * how warm a resumed or forked one is, did not run while the load was under way.
+ */
+export function shouldResetAfterLoad(classicRunsBefore: number, classicRunsAfter: number): boolean {
+  return classicRunsBefore === classicRunsAfter
+}
