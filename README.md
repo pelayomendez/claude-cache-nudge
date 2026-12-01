@@ -101,6 +101,8 @@ Keep-warm is usually the cheapest for absences of a few hours: each ping reads t
 
 A five-minute cache gets no nudge: it would fire at every pause.
 
+**A plugin above this one can skip two of its hooks.** An organization's plugin that sits first and passes some events on past the mod (the debug log says `bypassed by <plugin>`) can keep `classic.SessionStart` and `session.compact` from running. The countdown then starts over from other signals: `session.load` for `/clear`, resume and fork, and the conversation's size going away for a compaction. What it cannot learn there is how warm a resumed or forked conversation still is, which only `classic.SessionStart` carries: the band stays hidden and no nudge comes until the first request in it.
+
 ## What it sends
 
 Everything runs inside Claude Code; the plugin has no server and sends nothing anywhere else. The only model requests it makes are the keep-warm pings: a hidden one-word request on your session's own model and account, reusing the conversation's cache, each costing about a tenth of the conversation in input. It starts them only when you choose keep-warm or ping once. Write handoff and Compact now run as ordinary turns you can see. The notification at minute 50 goes through Claude Code's own notification channel, and inside herdr through `herdr notify`.

@@ -172,3 +172,12 @@ export function idleCompactionOn(rows: { idleCompaction?: unknown; autoCompactEn
   if (env.DISABLE_AUTO_COMPACT === '1' || env.DISABLE_AUTO_COMPACT === 'true') return false
   return rows.idleCompaction !== false && rows.autoCompactEnabled !== false
 }
+
+/**
+ * Whether the conversation was swapped for another since the last reading: its size was known and
+ * is gone (a /clear or a compaction leaves no size until the next response). A request sent after
+ * that reading belongs to the new conversation, so it is not a swap.
+ */
+export function isConversationReplaced(heldCtx: number, nextCtx: number, hasRequestedSince: boolean): boolean {
+  return heldCtx > 0 && nextCtx === 0 && !hasRequestedSince
+}
