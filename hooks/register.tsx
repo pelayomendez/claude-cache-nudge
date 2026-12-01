@@ -21,13 +21,13 @@ import {
   parseHours,
   priceOf,
   thresholdTokens,
-} from './model.ts'
-import { panelActions, panelRows } from './panel.ts'
-import type { ActionId } from './panel.ts'
-import { splitContext } from './split.ts'
-import type { ContextSplit } from './split.ts'
-import { HANDOFF_PROMPT, bandView, shouldCompactAtEnd, folderOf, herdrNotifyArgv, idleCompactionOn, isIdleCompactAhead, settingsFrom, shouldNudge } from './nudge.ts'
-import type { Settings } from './nudge.ts'
+} from './model.js'
+import { panelActions, panelRows } from './panel.js'
+import type { ActionId } from './panel.js'
+import { splitContext } from './split.js'
+import type { ContextSplit } from './split.js'
+import { HANDOFF_PROMPT, bandView, shouldCompactAtEnd, folderOf, herdrNotifyArgv, idleCompactionOn, isConversationReplaced, isIdleCompactAhead, settingsFrom, shouldNudge, shouldResetAfterLoad } from './nudge.js'
+import type { Settings } from './nudge.js'
 
 const PANE = 'cache-nudge'
 const TICK_MS = 30_000
@@ -55,15 +55,34 @@ let pingGeneration = 0
 let isPinging = false
 // Claude Code's own idle compaction, read at start and on each tick, not on every band render.
 let compactionOn = true
+// A request went out since the last size reading: a size that then reads as gone is not a swap.
+let hasRequestedSince = false
+// Runs of the classic.SessionStart hook: session.load must not undo what one of them just set.
+let classicStartRuns = 0
 
 async function refreshSnap($: EngineInterface): Promise<void> {
   const usage = await $.session.usage()
   const model = await $.session.model()
   const next: Snap = { ctx: usage.context.tokens ?? 0, model, hasLimits: usage.rateLimits.length > 0 }
   const held = await read($, snap)
+  // A /clear, resume, fork or compaction swaps the conversation. The hooks for those events can be
+  // skipped by a plugin above this one, so the swap is also read from the size disappearing here.
+  if (isConversationReplaced(held.ctx, next.ctx, hasRequestedSince)) {
+    $.ui.log('cache-nudge: the conversation was replaced; the cache clock starts over', { to: 'debug' })
+    await resetClock($)
+  }
+  if (next.ctx > 0) hasRequestedSince = false
   // An unchanged snapshot is not written: a write redraws the band.
   if (held.ctx === next.ctx && held.model === next.model && held.hasLimits === next.hasLimits) return
   await update($, snap, () => next)
+}
+
+/** The conversation was replaced: the new one is cold until its next request. */
+async function resetClock($: EngineInterface): Promise<void> {
+  stopTimers()
+  pingGeneration++
+  await update($, warm, () => null)
+  await update($, lastRequestAt, () => 0)
 }
 
 /** Whether Claude Code's own idle compaction can run: its /config rows and DISABLE_AUTO_COMPACT. */
@@ -150,6 +169,7 @@ async function armPing($: EngineInterface): Promise<void> {
 
 /** A request, or a ping, touched the cache just now. */
 async function touch($: EngineInterface): Promise<void> {
+  hasRequestedSince = true
   const now = await $.clock.now()
   await update($, nowAt, () => now)
   await update($, lastRequestAt, () => now)
@@ -374,15 +394,16 @@ export const register: Register = on => {
   // /clear starts another conversation, cold. A resume or a fork may find the old one's cache still
   // warm: its last response says how long ago it was cached.
   on('classic.SessionStart', { source: ['clear', 'resume', 'fork'] }, async ($, e, next) => {
-    stopTimers()
-    pingGeneration++
-    await update($, warm, () => null)
+    classicStartRuns++
+    await resetClock($)
+    hasRequestedSince = false
+    // Before the clock is set: reading the size is what can reset it.
+    await refreshSnap($)
     const now = await $.clock.now()
     const ago = e.source === 'clear' ? undefined : e.seconds_since_last_response
     const isWarm = ago !== undefined && ago * 1000 < TTL_MS
     await update($, lastRequestAt, () => (isWarm ? now - ago * 1000 : 0))
     if (isWarm) armReminder($, settings.remindAfterMs - ago * 1000)
-    await refreshSnap($)
     return next(e)
   })
 
@@ -404,11 +425,31 @@ export const register: Register = on => {
     const result = await next(e)
     // A precompute installs nothing, and a skipped compaction leaves the conversation as it was.
     if (!e.agentId && e.trigger !== 'precompute' && result.messages !== undefined) {
-      stopTimers()
-      await update($, warm, () => null)
-      await update($, lastRequestAt, () => 0)
+      await resetClock($)
     }
     return result
+  })
+
+  // /clear, /resume and a fork or rewind load another conversation through session.load, an event of
+  // its own that reaches the mod when classic.SessionStart and session.compact do not. The clock
+  // starts unknown (no countdown, no nudge) until its next request: nothing here says how warm a
+  // loaded conversation still is, unlike classic.SessionStart, which runs next where it is not skipped.
+  on('session.load', async ($, e, next) => {
+    const runsBefore = classicStartRuns
+    const result = await next(e)
+    if (result.skip === undefined && shouldResetAfterLoad(runsBefore, classicStartRuns)) {
+      await resetClock($)
+      hasRequestedSince = false
+      await refreshSnap($)
+    }
+    return result
+  })
+
+  // After each turn the engine measures the session: the size read here also catches a compaction
+  // that no other hook of the mod saw.
+  on('session.measure', ($, e, next) => {
+    void refreshSnap($).catch(() => undefined)
+    return next(e)
   })
 
   on('command.run', { command: 'nudge' }, async ($, e) => {

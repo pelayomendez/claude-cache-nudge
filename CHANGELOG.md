@@ -2,6 +2,10 @@
 
 Releases are tagged `cache-nudge--v<version>` (`claude plugin tag --push`).
 
+## 0.2.1
+
+- The countdown starts over after `/clear`, a resume, a fork or a compaction even when a plugin above this one skips the hooks that used to do it. It now also reads `session.load`, and the conversation's size going away. Where those hooks are skipped, a resumed or forked conversation shows no countdown until its first request.
+
 ## 0.2.0
 
 - The panel (`/nudge`, `[more]`) splits the context into the fixed part every session carries (tools, MCP, skills, memory, system prompt) and the conversation. It is read from Claude Code's local estimates when the panel opens, so it makes no extra requests. The band is unchanged.

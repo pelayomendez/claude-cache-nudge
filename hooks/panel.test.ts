@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
-import { MIN, makePlan, priceOf } from './model.ts'
-import { cacheBar, panelActions, panelRows } from './panel.ts'
+import { MIN, makePlan, priceOf } from './model.js'
+import { cacheBar, panelActions, panelRows } from './panel.js'
 
 const OPUS = priceOf('claude-opus-5-5')
 const text = (rows: { text: string }[][]) => rows.map(row => row.map(piece => piece.text).join('')).join('\n')

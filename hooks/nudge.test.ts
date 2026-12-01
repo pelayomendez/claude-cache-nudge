@@ -1,8 +1,9 @@
 import type { On } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
+import type { TestBody } from 'claude-code/testing'
 
-import { MIN, priceOf } from './model.ts'
-import { HANDOFF_PROMPT, bandView, shouldCompactAtEnd, folderOf, herdrNotifyArgv, idleCompactionOn, isIdleCompactAhead, settingsFrom, shouldNudge } from './nudge.ts'
+import { MIN, priceOf } from './model.js'
+import { HANDOFF_PROMPT, bandView, shouldCompactAtEnd, folderOf, herdrNotifyArgv, idleCompactionOn, isConversationReplaced, isIdleCompactAhead, settingsFrom, shouldNudge, shouldResetAfterLoad } from './nudge.js'
 
 const OPUS = priceOf('claude-opus-5-5')
 const HOUR_CACHE = settingsFrom({})
@@ -50,12 +51,14 @@ test('the handoff request is a plain visible prompt that ends by saying where it
 const START = { cwd: '/w/api', surface: 'terminal', isInteractive: true } as const
 
 function engine(on: On, ctx: number) {
+  // The size Claude Code reports; 0 is none, as after a /clear or a compaction until the next response.
+  let size = ctx
   // Not 0: a last request at 0 reads as none yet.
   const clock = mock.clock(on, { now: 1_000_000 })
   on('session.start', ($, e) => ({ cwd: e.cwd }))
   on('session.cwd', () => ({ value: '/w/api' }))
   on('session.model', () => ({ value: 'claude-opus-5-5' }))
-  on('session.usage', () => ({ value: { startedAt: 0, context: { window: 1_000_000, percent: 12, tokens: ctx }, rateLimits: [] } }) as never)
+  on('session.usage', () => ({ value: { startedAt: 0, context: { window: 1_000_000, percent: 12, tokens: size || undefined }, rateLimits: [] } }) as never)
   on('command.register', () => ({ value: undefined }) as never)
   const notices: string[] = []
   on('ui.notify', ($, e) => (notices.push(e.text), { value: { isSent: true, channel: 'terminal_bell' } }) as never)
@@ -71,10 +74,10 @@ function engine(on: On, ctx: number) {
   on('ui.toast', ($, e) => (toasts.push(e.text), { value: undefined }) as never)
   let forks = 0
   on('model.fork', () => (forks++, { value: { isAnswered: true, text: 'ok', usage: { input_tokens: 5, output_tokens: 1, cache_read_input_tokens: ctx, cache_creation_input_tokens: 0 } } }) as never)
-  return { clock, notices, runs, prompts, toasts, forks: () => forks }
+  return { clock, notices, runs, prompts, toasts, forks: () => forks, setSize: (tokens: number) => void (size = tokens) }
 }
 
-async function request($: Parameters<Parameters<typeof test>[1]>[0]) {
+async function request($: Parameters<TestBody>[0]) {
   await $.turn.start({ text: 'hi', turnId: 't' } as never)
 }
 
@@ -190,4 +193,64 @@ test('with the toggle on, keep-warm ends in a compaction when you never came bac
   expect(band).toContain('then compact')
   await seen.clock.advance(2 * 60 * MIN + MIN)
   expect(compacts).toEqual(['compact'])
+})
+
+test('a size that disappears with no request since is a swapped conversation', () => {
+  expect(isConversationReplaced(120_000, 0, false)).toBe(true)
+  expect(isConversationReplaced(120_000, 0, true)).toBe(false)
+  expect(isConversationReplaced(0, 0, false)).toBe(false)
+  expect(isConversationReplaced(120_000, 90_000, false)).toBe(false)
+})
+
+test('a swap another hook vetoed leaves the clock alone', async ($, on) => {
+  mock.env(on, {})
+  on('turn.start', ($$, e) => ({ turnId: e.turnId }))
+  // A test sits beneath the plugin and cannot answer { id }, which is core's: a veto is what it can say.
+  on('session.load', () => ({ skip: 'on hold' }))
+  const seen = engine(on, 120_000)
+  await $.session.start(START)
+  await request($)
+  await seen.clock.advance(10 * MIN)
+  expect(await $.session.load({ messages: [] })).toEqual({ skip: 'on hold' })
+  const band = JSON.stringify(await (await $.ui.mount({ plugin: 'cache-nudge', surface: 'terminal', component: 'AbovePrompt', props: BAND_PROPS } as never)).drawn())
+  expect(band).toContain('cache 50m left')
+})
+
+test('a compaction no hook of the mod saw (classic.SessionStart and session.compact skipped) is read from the size going away', async ($, on) => {
+  mock.env(on, {})
+  on('turn.start', ($$, e) => ({ turnId: e.turnId }))
+  const seen = engine(on, 120_000)
+  await $.session.start(START)
+  await request($)
+  await seen.clock.advance(10 * MIN)
+  // Nothing but the size says the conversation was replaced; the next tick reads it.
+  seen.setSize(0)
+  await seen.clock.advance(MIN)
+  await seen.clock.advance(60 * MIN)
+  expect(seen.notices).toEqual([])
+  // Its next request starts the clock again, and the nudge comes at minute 50 of that idle.
+  await request($)
+  seen.setSize(60_000)
+  await seen.clock.advance(51 * MIN)
+  expect(seen.notices).toHaveLength(1)
+})
+
+test('a request sent after a swap is not wiped by the size still reading gone', async ($, on) => {
+  mock.env(on, {})
+  on('turn.start', ($$, e) => ({ turnId: e.turnId }))
+  const seen = engine(on, 120_000)
+  await $.session.start(START)
+  await request($)
+  await seen.clock.advance(10 * MIN)
+  seen.setSize(0)
+  await request($)
+  await seen.clock.advance(MIN)
+  seen.setSize(60_000)
+  await seen.clock.advance(50 * MIN)
+  expect(seen.notices).toHaveLength(1)
+})
+
+test('a load resets the clock unless classic.SessionStart ran meanwhile and set it from the last response', () => {
+  expect(shouldResetAfterLoad(2, 2)).toBe(true)
+  expect(shouldResetAfterLoad(2, 3)).toBe(false)
 })

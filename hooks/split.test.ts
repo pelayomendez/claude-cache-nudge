@@ -1,8 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 
-import { MIN, makePlan, priceOf } from './model.ts'
-import { panelRows } from './panel.ts'
-import { isMessagesRow, shortLabel, splitContext } from './split.ts'
+import { MIN, makePlan, priceOf } from './model.js'
+import { panelRows } from './panel.js'
+import { isMessagesRow, shortLabel, splitContext } from './split.js'
 
 const row = (name: string, tokens: number, kind = 'used') => ({ name, tokens, kind })
 // Worked example: fixed = 14+11+6+4+3 = 38k, conversation 82k.

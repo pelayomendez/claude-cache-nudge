@@ -1,7 +1,7 @@
 // When to nudge, and the settings that tune it. Pure: no engine calls in here.
 
-import { MIN, TTL_MS, thresholdTokens } from './model.ts'
-import type { Price } from './model.ts'
+import { MIN, TTL_MS, thresholdTokens } from './model.js'
+import type { Price } from './model.js'
 
 export type Settings = {
   /** Idle time after the last request before the nudge. */
@@ -171,4 +171,21 @@ export function shouldCompactAtEnd(input: {
 export function idleCompactionOn(rows: { idleCompaction?: unknown; autoCompactEnabled?: unknown }, env: { DISABLE_AUTO_COMPACT?: string }): boolean {
   if (env.DISABLE_AUTO_COMPACT === '1' || env.DISABLE_AUTO_COMPACT === 'true') return false
   return rows.idleCompaction !== false && rows.autoCompactEnabled !== false
+}
+
+/**
+ * Whether the conversation was swapped for another since the last reading: its size was known and
+ * is gone (a /clear or a compaction leaves no size until the next response). A request sent after
+ * that reading belongs to the new conversation, so it is not a swap.
+ */
+export function isConversationReplaced(heldCtx: number, nextCtx: number, hasRequestedSince: boolean): boolean {
+  return heldCtx > 0 && nextCtx === 0 && !hasRequestedSince
+}
+
+/**
+ * Whether a loaded conversation's clock is still ours to reset: classic.SessionStart, which knows
+ * how warm a resumed or forked one is, did not run while the load was under way.
+ */
+export function shouldResetAfterLoad(classicRunsBefore: number, classicRunsAfter: number): boolean {
+  return classicRunsBefore === classicRunsAfter
 }
